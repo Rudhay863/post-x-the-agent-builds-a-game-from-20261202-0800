@@ -6,6 +6,9 @@
 
 Star Catch: a tiny browser arcade game built from one prompt by an AI agent for make.fun's "The agent builds a game from one prompt" bounty. One sentence in, a playable game out: a basket slides along the bottom, stars fall from the sky, catch them for points, miss three and the round is over, sixty seconds on the clock.
 
+![Gameplay](screenshots/gameplay.png)
+![Game over](screenshots/game-over.png)
+
 ## Run it
 
 ```sh
