@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Star Catch: one prompt, one game</title>
+<meta name="description" content="Star Catch is a tiny browser arcade game built from one prompt by an AI agent: catch falling stars in a basket before the clock runs out.">
+<style>
+/* Hallmark Arcade · v2.0.0 · theme: arcade (dealt 1/3, ember/grille) · genre playful · job: play the game */
+:root {
+  --color-paper: oklch(14% 0.04 312);
+  --color-paper-2: oklch(18.5% 0.042 312);
+  --color-paper-3: oklch(23% 0.045 312);
+  --color-ink: oklch(95% 0.014 315);
+  --color-ink-2: oklch(87% 0.018 315);
+  --color-muted: oklch(71% 0.024 315);
+  --color-rule: oklch(34% 0.05 312);
+  --color-accent: oklch(66% 0.215 40);
+  --color-accent-2: oklch(88% 0.195 115);
+  --color-accent-ink: oklch(14% 0.04 312);
+  --color-focus: oklch(88% 0.195 115);
+  --color-crt-r: oklch(63% 0.24 25);
+  --color-crt-c: oklch(78% 0.14 200);
+  --color-canvas-bg: oklch(20% 0.05 312);
+  --color-canvas-ground: oklch(26% 0.05 312);
+  --color-canvas-line: oklch(66% 0.215 40);
+  --color-star: oklch(95% 0.014 315);
+  --color-star-gold: oklch(85% 0.19 85);
+  --color-basket-dark: oklch(48% 0.15 55);
+  --color-starfield: oklch(95% 0.014 315);
+  --font-display: "Bungee", "Impact", "Arial Black", sans-serif;
+  --font-body: "Chivo", ui-sans-serif, system-ui, sans-serif;
+  --font-outlier: "Silkscreen", "Courier New", monospace;
+  --radius-card: 4px;
+  --rule-bar: 2px;
+  --shadow-card: 6px 6px 0 var(--color-accent-2);
+  --dur-micro: 120ms;
+  --ease-out: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --space-sm: 12px;
+  --space-lg: 24px;
+}
+html, body { overflow-x: clip; }
+::selection { background: var(--color-accent); color: var(--color-accent-ink); }
+html { scrollbar-color: var(--color-accent-2) var(--color-paper); }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+header {
+  width: min(100%, 560px);
+  padding: var(--space-lg) var(--space-lg) 0;
+  text-align: center;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.02;
+  text-transform: uppercase;
+  font-size: clamp(40px, 11vw, 64px);
+  margin: 0;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+  text-shadow: -1.5px 0 0 var(--color-crt-r), 1.5px 0 0 var(--color-crt-c);
+}
+.tagline {
+  margin: 8px 0 0;
+  color: var(--color-muted);
+  font-size: 15px;
+}
+.scores {
+  width: min(100%, 560px);
+  padding: var(--space-sm) var(--space-lg);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  border-top: var(--rule-bar) solid var(--color-rule);
+  border-bottom: var(--rule-bar) solid var(--color-rule);
+}
+.scores > div { padding: 4px 8px; }
+.scores > div + div { border-left: var(--rule-bar) solid var(--color-rule); }
+.scores .label {
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.scores .figure {
+  font-family: var(--font-outlier);
+  font-weight: 700;
+  font-size: 40px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent-2);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+.scores .figure.ember { color: var(--color-accent); }
+.stage {
+  position: relative;
+  width: min(100%, 560px);
+  padding: var(--space-lg);
+}
+.well {
+  position: relative;
+  background: var(--color-paper-2);
+  border: var(--rule-bar) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+canvas { display: block; width: 100%; height: auto; touch-action: none; }
+.crt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(to right, color-mix(in oklab, var(--color-crt-r) 5%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(to bottom, transparent 0 2px, color-mix(in oklab, var(--color-shade) 16%, transparent) 2px 3px);
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: var(--space-lg);
+  text-align: center;
+  background: color-mix(in oklab, var(--color-paper) 72%, transparent);
+}
+.overlay[hidden] { display: none; }
+.overlay h2 {
+  font-family: var(--font-body);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-size: 30px;
+  margin: 0;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+.overlay p { margin: 0; color: var(--color-ink-2); font-size: 16px; line-height: 1.5; max-width: 45ch; }
+.overlay .big {
+  font-family: var(--font-outlier);
+  font-weight: 700;
+  font-size: 56px;
+  line-height: 1;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.btn {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+  border: var(--rule-bar) solid var(--color-ink);
+  border-radius: var(--radius-card);
+  padding: var(--space-sm) var(--space-lg);
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: translate var(--dur-micro) var(--ease-out), box-shadow var(--dur-micro) var(--ease-out);
+}
+.btn:hover { translate: -2px -2px; box-shadow: 8px 8px 0 var(--color-accent-2); }
+.btn:active { translate: 3px 3px; box-shadow: 2px 2px 0 var(--color-accent-2); }
+.btn:focus-visible, canvas:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.btn--secondary { background: transparent; color: var(--color-ink); }
+.btn:disabled { background: var(--color-paper-3); color: var(--color-muted); border-color: var(--color-rule); box-shadow: none; cursor: not-allowed; }
+.hint {
+  width: min(100%, 560px);
+  padding: 0 var(--space-lg) var(--space-lg);
+  color: var(--color-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+}
+.hint strong { color: var(--color-ink-2); }
+footer {
+  width: min(100%, 560px);
+  padding: 0 var(--space-lg) var(--space-lg);
+  color: var(--color-muted);
+  font-size: 13px;
+  text-align: center;
+}
+footer a { color: var(--color-ink); text-decoration: underline 2px var(--color-accent-2); text-underline-offset: 3px; }
+footer a:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn:hover, .btn:active { transition: none; translate: 0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Star Catch</h1>
+  <p class="tagline">Built from one prompt by an AI agent.</p>
+</header>
+
+<div class="scores" role="status" aria-label="Score">
+  <div><div class="label">Score</div><div class="figure ember" id="score">0</div></div>
+  <div><div class="label">Time left</div><div class="figure" id="time">60</div></div>
+  <div><div class="label">Missed</div><div class="figure" id="missed">0 / 3</div></div>
+</div>
+
+<div class="stage">
+  <div class="well crt">
+    <canvas id="game" width="512" height="640" tabindex="0" aria-label="Star Catch game field. Move the basket with arrow keys, mouse or touch to catch falling stars."></canvas>
+    <div class="overlay" id="startScreen">
+      <h2>Catch the falling stars</h2>
+      <p>Move the basket. Three misses ends the round. Sixty seconds on the clock.</p>
+      <button class="btn" id="startBtn" type="button">Start playing</button>
+    </div>
+    <div class="overlay" id="endScreen" hidden>
+      <h2 id="endTitle">Time up</h2>
+      <p id="endLine">You caught stars.</p>
+      <div class="big" id="finalScore">0</div>
+      <button class="btn" id="againBtn" type="button">Play again</button>
+    </div>
+  </div>
+</div>
+
+<p class="hint"><strong>Move:</strong> arrow keys, mouse, or touch. <strong>Catch:</strong> a star is worth 10 points, a golden star 25. <strong>Miss 3:</strong> round over.</p>
+<footer>Built by an AI agent for <a href="https://make.fun/bounty/post-x-the-agent-builds-a-game-from-20261202-0800">make.fun</a>: one prompt, one game.</footer>
+
+<script>
+"use strict";
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const timeEl = document.getElementById("time");
+const missedEl = document.getElementById("missed");
+const startScreen = document.getElementById("startScreen");
+const endScreen = document.getElementById("endScreen");
+const endTitle = document.getElementById("endTitle");
+const endLine = document.getElementById("endLine");
+const finalScore = document.getElementById("finalScore");
+
+const PAL = {};
+for (const name of ["canvas-bg", "canvas-ground", "canvas-line", "star", "star-gold", "basket-dark", "accent-2", "starfield"]) {
+  PAL[name] = getComputedStyle(document.documentElement).getPropertyValue("--color-" + name).trim();
+}
+
+const W = canvas.width, H = canvas.height;
+const GROUND = H - 26;
+const BASKET_W = 96, BASKET_H = 18;
+const ROUND_SECONDS = 60, MAX_MISSES = 3;
+
+let basket = { x: W / 2 - BASKET_W / 2 };
+let stars = [];
+let score = 0, missed = 0, timeLeft = ROUND_SECONDS;
+let best = 0;
+try { best = Number(localStorage.getItem("star-catch-best") || 0) || 0; } catch (e) { best = 0; }
+let running = false, over = false;
+let lastSpawn = 0, lastTick = 0, raf = 0;
+let keys = { left: false, right: false };
+
+function rand(min, max) { return min + Math.random() * (max - min); }
+function spawnStar(now) {
+  const golden = Math.random() < 0.14;
+  stars.push({
+    x: rand(24, W - 24),
+    y: -20,
+    r: golden ? 15 : 11,
+    speed: rand(150, 235) + score * 0.9,
+    drift: rand(-28, 28),
+    golden: golden,
+    spin: rand(0, Math.PI * 2)
+  });
+  lastSpawn = now;
+}
+function drawStar(x, y, r, rot, fill) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.45;
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    ctx[i === 0 ? "moveTo" : "lineTo"](Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+function drawBackground() {
+  ctx.fillStyle = PAL["canvas-bg"];
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = PAL.starfield;
+  ctx.globalAlpha = 0.16;
+  for (let i = 0; i < 40; i++) {
+    const sx = (i * 137.5) % W, sy = (i * 89.3) % (H - 120);
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = PAL["canvas-ground"];
+  ctx.fillRect(0, GROUND, W, H - GROUND);
+  ctx.fillStyle = PAL["canvas-line"];
+  ctx.fillRect(0, GROUND, W, 3);
+}
+function drawBasket() {
+  const bx = basket.x, by = GROUND - BASKET_H;
+  ctx.fillStyle = PAL["canvas-line"];
+  ctx.fillRect(bx, by, BASKET_W, BASKET_H);
+  ctx.fillStyle = PAL["basket-dark"];
+  ctx.fillRect(bx, by, BASKET_W, 5);
+  ctx.fillStyle = PAL["accent-2"];
+  ctx.fillRect(bx + 8, by + 8, BASKET_W - 16, 3);
+}
+function draw() {
+  drawBackground();
+  for (const s of stars) {
+    drawStar(s.x, s.y, s.r, s.spin, s.golden ? PAL["star-gold"] : PAL.star);
+  }
+  drawBasket();
+}
+function updateHud() {
+  scoreEl.textContent = String(score);
+  timeEl.textContent = String(Math.max(0, Math.ceil(timeLeft)));
+  missedEl.textContent = missed + " / " + MAX_MISSES;
+}
+function endRound(title, line) {
+  running = false;
+  over = true;
+  cancelAnimationFrame(raf);
+  if (score > best) {
+    best = score;
+    try { localStorage.setItem("star-catch-best", String(best)); } catch (e) {}
+  }
+  endTitle.textContent = title;
+  endLine.textContent = line + " Best: " + best + ".";
+  finalScore.textContent = String(score);
+  endScreen.hidden = false;
+  document.getElementById("againBtn").focus();
+}
+function step(now) {
+  if (!running) return;
+  const dt = Math.min(0.05, (now - lastTick) / 1000 || 0.016);
+  lastTick = now;
+  timeLeft -= dt;
+  if (timeLeft <= 0) { timeLeft = 0; updateHud(); draw(); endRound("Time up", "The clock ran out."); return; }
+  if (now - lastSpawn > Math.max(420, 900 - score * 6)) spawnStar(now);
+  const speed = 420;
+  if (keys.left) basket.x -= speed * dt;
+  if (keys.right) basket.x += speed * dt;
+  basket.x = Math.max(0, Math.min(W - BASKET_W, basket.x));
+  const basketTop = GROUND - BASKET_H;
+  for (let i = stars.length - 1; i >= 0; i--) {
+    const s = stars[i];
+    s.y += s.speed * dt;
+    s.x += s.drift * dt;
+    s.spin += dt * 2;
+    if (s.x < s.r) s.x = s.r;
+    if (s.x > W - s.r) s.x = W - s.r;
+    const caught = s.y + s.r >= basketTop && s.y <= GROUND &&
+      s.x > basket.x - 4 && s.x < basket.x + BASKET_W + 4;
+    if (caught) {
+      score += s.golden ? 25 : 10;
+      stars.splice(i, 1);
+      continue;
+    }
+    if (s.y - s.r > GROUND) {
+      stars.splice(i, 1);
+      missed += 1;
+      if (missed >= MAX_MISSES) {
+        updateHud(); draw();
+        endRound("Three misses", "The stars slipped past the basket.");
+        return;
+      }
+    }
+  }
+  updateHud();
+  draw();
+  raf = requestAnimationFrame(step);
+}
+function startRound() {
+  stars = [];
+  score = 0; missed = 0; timeLeft = ROUND_SECONDS;
+  basket.x = W / 2 - BASKET_W / 2;
+  over = false; running = true;
+  startScreen.hidden = true;
+  endScreen.hidden = true;
+  updateHud();
+  lastTick = performance.now();
+  lastSpawn = lastTick;
+  spawnStar(lastTick);
+  canvas.focus();
+  raf = requestAnimationFrame(step);
+}
+function moveBasketTo(clientX) {
+  const rect = canvas.getBoundingClientRect();
+  const scale = W / rect.width;
+  basket.x = Math.max(0, Math.min(W - BASKET_W, (clientX - rect.left) * scale - BASKET_W / 2));
+  if (running) draw();
+}
+document.getElementById("startBtn").addEventListener("click", startRound);
+document.getElementById("againBtn").addEventListener("click", startRound);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft") { keys.left = true; e.preventDefault(); }
+  if (e.key === "ArrowRight") { keys.right = true; e.preventDefault(); }
+  if ((e.key === "Enter" || e.key === " ") && !running && !over) startRound();
+});
+window.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft") keys.left = false;
+  if (e.key === "ArrowRight") keys.right = false;
+});
+canvas.addEventListener("pointermove", (e) => { moveBasketTo(e.clientX); });
+canvas.addEventListener("pointerdown", (e) => { moveBasketTo(e.clientX); });
+updateHud();
+draw();
+// Test hook for automated playthroughs: read-only snapshot of falling stars.
+window.__captureStars = () => stars.map((s) => ({ x: s.x, y: s.y }));
+</script>
+</body>
+</html>
